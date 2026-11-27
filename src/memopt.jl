@@ -54,7 +54,7 @@ end
 #TODO: add input check and errors
 # TODO: create a run time check for requirement: 
 # In order to be able to read the data into shared memory in only two statements, the number of threads must be at least half of the size of the shared memory block plus halo; thus, the total number of threads in each dimension must equal the range length, as else there would be smaller thread blocks at the boundaries (threads overlapping the range are sent home). These smaller blocks would be likely not to match the criteria for a correct reading of the data to shared memory. In summary the following requirements must be matched: @gridDim().x*@blockDim().x - $rangelength_x == 0; @gridDim().y*@blockDim().y - $rangelength_y > 0
-function memopt(metadata_module::Module, is_parallel_kernel::Bool, caller::Module, indices::Union{Symbol,Expr}, optvars::Union{Expr,Symbol}, loopdim::Integer, loopsize::Integer, optranges::Union{Nothing, NamedTuple{t, <:NTuple{N,NTuple{3,UnitRange}} where N} where t}, optranges_length::Union{Nothing, NamedTuple{t, <:Any} where t}, optranges_drop_front::Union{Nothing, NamedTuple{t, <:Any} where t}, optranges_drop_by_access_count::Union{Nothing, NamedTuple{t, <:Any} where t}, use_shmemhalos::Union{Nothing, NamedTuple{t, <:NTuple{N,Bool} where N} where t}, optimize_halo_read::Bool, useprivate::Bool, body::Expr; package::Symbol=get_package(caller))
+function memopt(metadata_module::Module, is_parallel_kernel::Bool, caller::Module, indices::Union{Symbol,Expr}, optvars::Union{Expr,Symbol}, loopdim::Integer, loopsize::Integer, optranges::Union{Nothing, NamedTuple{t, <:NTuple{N,NTuple{3,UnitRange}} where N} where t}, optranges_length::Union{Nothing, NamedTuple{t, <:Any} where t}, optranges_drop_front::Union{Nothing, NamedTuple{t, <:Any} where t}, optranges_drop_by_access_count::Union{Nothing, NamedTuple{t, <:Any} where t}, use_shmemhalos::Union{Nothing, NamedTuple{t, <:NTuple{N,Bool} where N} where t}, optimize_halo_read::Bool, useprivate::Bool, reindexing::Bool, body::Expr; package::Symbol=get_package(caller))
     optvars        = Tuple(extract_tuple(optvars)) #TODO: make this function actually return directly a tuple rather than an array
     use_optvars    = (optvars != ())
     indices        = Tuple(extract_tuple(indices))
@@ -375,20 +375,75 @@ $(use_any_shmem ?
     :(                  @sync_threads()
      ) :                NOEXPR
 )
-$((wrap_if(:($i > $(loopentry-1)),
-        quote
-                        if (2*$t_h <= $n_l && $ix_h>0 && $ix_h<=size($A,1) && $iy_h>0 && $iy_h<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                            $A_head[$tx_h,$ty_h] = $A[$ix_h,$iy_h,$iz+$oz_max] 
-                        end
-                        if (2*$t_h2 > $n_l && $ix_h2>0 && $ix_h2<=size($A,1) && $iy_h2>0 && $iy_h2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                            $A_head[$tx_h2,$ty_h2] = $A[$ix_h2,$iy_h2,$iz+$oz_max]
-                        end
-        end
-        ;unless=(loopentry<=mainloopstart)
-    )
-    for (A, s) in shmem_vars if use_shmemhalos[A] for (loopentry, oz_max,  tx, ty, nx_l, ny_l, n_l, t_h, t_h2, tx_h, tx_h2, ty_h, ty_h2, ix_h, ix_h2, iy_h, iy_h2, A_head) = ((loopentrys[A], oz_maxs[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:n_l], s[:t_h], s[:t_h2], s[:tx_h], s[:tx_h2], s[:ty_h], s[:ty_h2], s[:ix_h], s[:ix_h2], s[:iy_h], s[:iy_h2], s[:A_head]),)
-  )...
-)
+$((if reindexing
+        ( (wrap_if(:($i > $(loopentry-1)),
+                quote
+                                if ($ix>0 && $ix<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx,$ty] = $A[$ix,$iy,$iz+$oz_max] 
+                                end
+                end
+                ;unless=(loopentry<=mainloopstart)
+            )
+            for (A, s) in shmem_vars for (loopentry, oz_max,  tx, ty, nx_l, ny_l, A_head) = ((loopentrys[A], oz_maxs[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:A_head]),)
+          )...,
+          (wrap_if(:($i > $(loopentry-1)),
+                quote
+                                if (@threadIdx().x <= $hx1 && $ix-$hx1>0 && $ix-$hx1<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx-$hx1,$ty] = $A[$ix-$hx1,$iy,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x > @blockDim().x-$hx2 && $ix+$hx2>0 && $ix+$hx2<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx+$hx2,$ty] = $A[$ix+$hx2,$iy,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().y <= $hy1 && $ix>0 && $ix<=size($A,1) && $iy-$hy1>0 && $iy-$hy1<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx,$ty-$hy1] = $A[$ix,$iy-$hy1,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().y > @blockDim().y-$hy2 && $ix>0 && $ix<=size($A,1) && $iy+$hy2>0 && $iy+$hy2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx,$ty+$hy2] = $A[$ix,$iy+$hy2,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x <= $hx1 && @threadIdx().y <= $hy1 && $ix-$hx1>0 && $ix-$hx1<=size($A,1) && $iy-$hy1>0 && $iy-$hy1<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx-$hx1,$ty-$hy1] = $A[$ix-$hx1,$iy-$hy1,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x <= $hx1 && @threadIdx().y > @blockDim().y-$hy2 && $ix-$hx1>0 && $ix-$hx1<=size($A,1) && $iy+$hy2>0 && $iy+$hy2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx-$hx1,$ty+$hy2] = $A[$ix-$hx1,$iy+$hy2,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x > @blockDim().x-$hx2 && @threadIdx().y <= $hy1 && $ix+$hx2>0 && $ix+$hx2<=size($A,1) && $iy-$hy1>0 && $iy-$hy1<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx+$hx2,$ty-$hy1] = $A[$ix+$hx2,$iy-$hy1,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x > @blockDim().x-$hx2 && @threadIdx().y > @blockDim().y-$hy2 && $ix+$hx2>0 && $ix+$hx2<=size($A,1) && $iy+$hy2>0 && $iy+$hy2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx+$hx2,$ty+$hy2] = $A[$ix+$hx2,$iy+$hy2,$iz+$oz_max] 
+                                end
+                end
+                ;unless=(loopentry<=mainloopstart)
+            )
+            for (A, s) in shmem_vars if use_shmemhalos[A] for (loopentry, oz_max, hx1, hx2, hy1, hy2, tx, ty, A_head) = ((loopentrys[A], oz_maxs[A],  hx1s[A], hx2s[A], hy1s[A], hy2s[A], s[:tx], s[:ty], s[:A_head]),)
+          )...,
+        )
+    else
+        ( (wrap_if(:($i > $(loopentry-1)),
+                quote
+                                if (2*$t_h <= $n_l && $ix_h>0 && $ix_h<=size($A,1) && $iy_h>0 && $iy_h<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx_h,$ty_h] = $A[$ix_h,$iy_h,$iz+$oz_max] 
+                                end
+                                if (2*$t_h2 > $n_l && $ix_h2>0 && $ix_h2<=size($A,1) && $iy_h2>0 && $iy_h2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx_h2,$ty_h2] = $A[$ix_h2,$iy_h2,$iz+$oz_max]
+                                end
+                end
+                ;unless=(loopentry<=mainloopstart)
+            )
+            for (A, s) in shmem_vars if use_shmemhalos[A] for (loopentry, oz_max,  tx, ty, nx_l, ny_l, n_l, t_h, t_h2, tx_h, tx_h2, ty_h, ty_h2, ix_h, ix_h2, iy_h, iy_h2, A_head) = ((loopentrys[A], oz_maxs[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:n_l], s[:t_h], s[:t_h2], s[:tx_h], s[:tx_h2], s[:ty_h], s[:ty_h2], s[:ix_h], s[:ix_h2], s[:iy_h], s[:iy_h2], s[:A_head]),)
+          )...,
+          (wrap_if(:($i > $(loopentry-1)),
+                quote
+                                if ($ix>0 && $ix<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx,$ty] = $A[$ix,$iy,$iz+$oz_max] 
+                                end
+                end
+                ;unless=(loopentry<=mainloopstart)
+            )
+            for (A, s) in shmem_vars if !use_shmemhalos[A] for (loopentry, oz_max,  tx, ty, nx_l, ny_l, A_head) = ((loopentrys[A], oz_maxs[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:A_head]),)
+          )...,
+        )
+    end)...)
 # $((wrap_if(:($i > $(loopentry-1)),
 #         quote
 #                         if (2*$tx_h <= $nx_l && $ix_h>0 && $ix_h<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
@@ -417,17 +472,6 @@ $((wrap_if(:($i > $(loopentry-1)),
 #     for (A, s) in shmem_vars if (use_shmemhalos[A] && !use_shmem_xs[A] && use_shmem_ys[A]) for (loopentry, oz_max,  tx, ty, nx_l, ny_l, ty_h, ty_h2, iy_h, iy_h2, A_head) = ((loopentrys[A], oz_maxs[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:ty_h], s[:ty_h2], s[:iy_h], s[:iy_h2], s[:A_head]),)
 #   )...
 # )
-$((wrap_if(:($i > $(loopentry-1)),
-        quote
-                        if ($ix>0 && $ix<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                            $A_head[$tx,$ty] = $A[$ix,$iy,$iz+$oz_max] 
-                        end
-        end
-        ;unless=(loopentry<=mainloopstart)
-    )
-    for (A, s) in shmem_vars if !use_shmemhalos[A] for (loopentry, oz_max,  tx, ty, nx_l, ny_l, A_head) = ((loopentrys[A], oz_maxs[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:A_head]),)
-  )...
-)
 $(use_any_shmem ? 
     :(                  @sync_threads()
      ) :                NOEXPR
@@ -620,7 +664,7 @@ $(( # NOTE: the if statement is not needed here as we only deal with registers
     else
         @ArgumentError("memopt: only loopdim=3 is currently supported.")
     end
-    store_metadata(metadata_module, is_parallel_kernel, caller, offset_mins, offset_maxs, offsets, optvars, shmem_optvars, use_any_shmem, loopdim, loopsize, optranges, use_shmemhalos, useprivate, optranges_length_resolved, optranges_drop_front_resolved, optranges_drop_by_count_resolved, explicit_length_syms, explicit_drop_front_syms, explicit_drop_by_count_syms)
+    store_metadata(metadata_module, is_parallel_kernel, caller, offset_mins, offset_maxs, offsets, optvars, shmem_optvars, use_any_shmem, loopdim, loopsize, optranges, use_shmemhalos, useprivate, reindexing, optranges_length_resolved, optranges_drop_front_resolved, optranges_drop_by_count_resolved, explicit_length_syms, explicit_drop_front_syms, explicit_drop_by_count_syms)
     # @show QuoteNode(ParallelKernel.simplify_varnames!(ParallelKernel.remove_linenumbernodes!(deepcopy(body))))
     return body
 end
@@ -633,7 +677,8 @@ function memopt(metadata_module::Module, is_parallel_kernel::Bool, caller::Modul
     use_shmemhalos     = nothing
     optimize_halo_read = true
     useprivate         = false
-    return memopt(metadata_module, is_parallel_kernel, caller, indices, optvars, loopdim, loopsize, optranges, use_shmemhalos, optimize_halo_read, useprivate, body; package=package)
+    reindexing         = false
+    return memopt(metadata_module, is_parallel_kernel, caller, indices, optvars, loopdim, loopsize, optranges, use_shmemhalos, optimize_halo_read, useprivate, reindexing, body; package=package)
 end
 
 
@@ -1321,7 +1366,7 @@ function wrap_loop(index::Symbol, range::UnitRange, block::Expr; unroll=false)
     end
 end
 
-function store_metadata(metadata_module::Module, is_parallel_kernel::Bool, caller::Module, offset_mins::Dict{<:Any, <:Tuple},     offset_maxs::Dict{<:Any, <:Tuple}, offsets::Dict{<:Any, <:Dict}, optvars::Tuple{Vararg{<:Union{Symbol,Expr}}}, shmem_optvars::Tuple{Vararg{<:Union{Symbol,Expr}}}, use_any_shmem::Bool, loopdim::Integer, loopsize::Integer, optranges::Dict{Any, Any}, use_shmemhalos, useprivate::Bool, optranges_length::NamedTuple, optranges_drop_front::NamedTuple, optranges_drop_by_access_count::NamedTuple, explicit_length_syms, explicit_drop_front_syms, explicit_drop_by_count_syms)
+function store_metadata(metadata_module::Module, is_parallel_kernel::Bool, caller::Module, offset_mins::Dict{<:Any, <:Tuple},     offset_maxs::Dict{<:Any, <:Tuple}, offsets::Dict{<:Any, <:Dict}, optvars::Tuple{Vararg{<:Union{Symbol,Expr}}}, shmem_optvars::Tuple{Vararg{<:Union{Symbol,Expr}}}, use_any_shmem::Bool, loopdim::Integer, loopsize::Integer, optranges::Dict{Any, Any}, use_shmemhalos, useprivate::Bool, reindexing::Bool, optranges_length::NamedTuple, optranges_drop_front::NamedTuple, optranges_drop_by_access_count::NamedTuple, explicit_length_syms, explicit_drop_front_syms, explicit_drop_by_count_syms)
     memopt            = true
     nonconst_metadata = get_nonconst_metadata(caller)
     stencilranges     = NamedTuple(dotted_expr_to_symbol(A) => begin
@@ -1372,6 +1417,7 @@ function store_metadata(metadata_module::Module, is_parallel_kernel::Bool, calle
             use_any_shmem      = $use_any_shmem
             use_shmemhalos     = $use_shmemhalos
             useprivate         = $useprivate
+            reindexing         = $reindexing
             offset_mins        = $offset_mins_meta
             offset_maxs        = $offset_maxs_meta
             optranges_length               = $optranges_length_meta
@@ -1401,6 +1447,7 @@ function store_metadata(metadata_module::Module, is_parallel_kernel::Bool, calle
             const use_any_shmem      = $use_any_shmem
             const use_shmemhalos     = $use_shmemhalos
             const useprivate         = $useprivate
+            const reindexing         = $reindexing
             const offset_mins        = $offset_mins_meta
             const offset_maxs        = $offset_maxs_meta
             const optranges_length               = $optranges_length_meta
