@@ -65,7 +65,7 @@ if !(backend in ["", string(PKG_CUDA), string(PKG_AMDGPU), string(PKG_METAL)])
 end
 test_ad  = get(ENV, "PS_TEST_AD", "1") != "0"
 packages = String[]
-if (!isempty(backend) && !is_installed(Symbol(backend))) append!(packages, (backend == string(PKG_CUDA)) ? ["CUDA", "CUDA_Runtime_jll"] : [backend]) end # NOTE: CUDA_Runtime_jll must be a direct dependency of the test environment for a local CUDA runtime preference (e.g. of an HPC system) to apply.
+if (!isempty(backend) && !is_installed(Symbol(backend))) append!(packages, (backend == string(PKG_CUDA)) ? ["CUDA", "CUDA_Runtime_jll"] : (backend == string(PKG_AMDGPU)) ? ["AMDGPU", "ROCm_Runtime"] : [backend]) end # NOTE: CUDA_Runtime_jll (ROCm_Runtime) must be a direct dependency of the test environment for a local CUDA runtime (ROCm) preference (e.g. of an HPC system) to apply.
 if (test_ad && !is_installed(:Enzyme)) push!(packages, "Enzyme") end
 if !isempty(packages)
     import Pkg

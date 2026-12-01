@@ -1,0 +1,6 @@
+# AMDGPU.jl preferences for the beverin CI jobs (CSCS): the ROCm of the uenv instead of the ROCm artifacts of AMDGPU.jl >= 2.12, which
+# fail to start HIP next to the uenv's ROCm libraries. Stacked on the load path (JULIA_LOAD_PATH=:$CI_PROJECT_DIR/ci/beverin_rocm_prefs)
+# inside the uenv, before Julia starts (Pkg resolves the artifact at the first package operation). Pkg.test copies it into its sandbox,
+# where it applies to direct dependencies only: test/runtests.jl installs ROCm_Runtime with AMDGPU.
+[ROCm_Runtime]
+local = true
