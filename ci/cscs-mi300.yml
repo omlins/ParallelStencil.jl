@@ -12,14 +12,14 @@ include:
   extends: .baremetal-runner-beverin-mi300
   variables:
     SLURM_JOB_NUM_NODES: 1
-    SLURM_TIMELIMIT: '00:45:00'
+    SLURM_TIMELIMIT: '01:15:00'                      # The tests take about 1.5 times as long with AMDGPU 2.13 (KernelAbstractions 0.10) as with 2.11 (31 min).
     UENV: '56ebb909a6164680'                         # prgenv-gnu/7.2.3 (ROCm 7.2.3)
     JULIA: '/users/lraess/julia_amd/julia_amd-1.13'  # Same Julia version as GH200 (juliaup release channel).
     JULIA_AMDGPU_CORE_MUST_LOAD: '1'
     JULIA_AMDGPU_HIP_MUST_LOAD: '1'
     JULIA_NUM_THREADS: 2
     PS_TEST_BACKEND: 'AMDGPU'          # The test runner installs AMDGPU (with ROCm_Runtime) into the test environment; fail instead of skipping the GPU tests if it is not functional.
-    PS_TEST_AD: '0'                    # No Enzyme: the newest AMDGPU (2.9) and KernelAbstractions (0.10) require LLVM.jl 10, which Enzyme does not support yet; the tests of automatic differentiation on AMD GPUs run in the MI250 job (AMDGPU 2.8, KernelAbstractions 0.9).
+    PS_TEST_AD: '0'                    # No Enzyme: with AMDGPU 2.13, Enzyme's reverse mode does not compile on AMD GPUs (InvalidIRError: unsupported call to gpu_report_exception); the tests of automatic differentiation on GPUs run in the job gh200.
     PS_TEST_FILES: ''                  # Test files to run (default: all).
   script:
     - ulimit -c 0
