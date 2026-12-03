@@ -11,7 +11,7 @@ include:
   extends: .baremetal-runner-daint-gh200
   variables:
     SLURM_JOB_NUM_NODES: 1
-    SLURM_TIMELIMIT: '00:45:00'
+    SLURM_TIMELIMIT: '01:15:00'                      # With 45 min, the job gh200 (Enzyme, which no longer holds CUDA.jl back from 6.5) was cut off in the last test files since 2026-11-20.
     JULIA_UENV: 'julia/26.3:v1'
     JULIA_CUDA_USE_COMPAT: 'false'
     JULIA_NUM_THREADS: 2
