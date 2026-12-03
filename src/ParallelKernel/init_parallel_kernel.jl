@@ -2,7 +2,7 @@
     @init_parallel_kernel(package, numbertype)
     @init_parallel_kernel(package, numbertype, inbounds=..., padding=...)
 
-Initialize the package ParallelKernel, giving access to its main functionality. Creates a module `Data` in the module where `@init_parallel_kernel` is called from; the module `Data` contains the types `Data.Number`, `Data.Array` and `Data.CellArray` (type `?Data` *after* calling `@init_parallel_kernel` to see the full description of the module). 
+Initialize the package ParallelKernel, giving access to its main functionality. Creates a module `Data` in the module where `@init_parallel_kernel` is called from; the module `Data` contains the types `Data.Number`, `Data.Array` and `Data.CellArray` (type `?Data` *after* calling `@init_parallel_kernel` to see the full description of the module).
 When the abstraction-layer backend KernelAbstractions is selected, the concrete runtime hardware is chosen later via [`select_hardware`](@ref) and inspected with [`current_hardware`](@ref); consult the [interactive prototyping runtime selection section](@ref interactive-prototyping-runtime-hardware-selection) for an end-to-end workflow.
 
 !!! note "Convenience modules"
@@ -27,7 +27,7 @@ macro init_parallel_kernel(args...)
     else                      package, numbertype_val = extract_kwargs_init(__module__, kwargs)
     end
     inbounds_val, padding_val = extract_kwargs_nopos(__module__, kwargs)
-    if (package == PKG_NONE) @ArgumentError("the package argument cannot be ommited.") end #TODO: this error message will disappear, once the package can be defined at runtime.
+    if (package == PKG_NONE) @ArgumentError("the package argument cannot be omitted.") end #TODO: this error message will disappear, once the package can be defined at runtime.
     esc(init_parallel_kernel(__module__, package, numbertype_val, inbounds_val, padding_val))
 end
 
@@ -141,7 +141,7 @@ macro get_hardware() quote_expr(get_hardware(__module__)) end
 macro get_inbounds() get_inbounds(__module__) end
 macro get_padding() get_padding(__module__) end
 let
-    global is_initialized, set_initialized, set_package, get_package, set_numbertype, get_numbertype, set_inbounds, get_inbounds, set_padding, get_padding, set_hardware, get_hardware, reset_hardware!, check_initialized, check_already_initialized    
+    global is_initialized, set_initialized, set_package, get_package, set_numbertype, get_numbertype, set_inbounds, get_inbounds, set_padding, get_padding, set_hardware, get_hardware, reset_hardware!, check_initialized, check_already_initialized
     set_initialized(caller::Module, flag::Bool) = (createmeta_PK(caller); @eval(caller, $MOD_METADATA_PK.set_initialized($flag)))
     is_initialized(caller::Module)              = hasmeta_PK(caller) && @eval(caller, $MOD_METADATA_PK.is_initialized())
     set_package(caller::Module, pkg::Symbol)    = (createmeta_PK(caller); @eval(caller, $MOD_METADATA_PK.set_package($(quote_expr(pkg)))))
@@ -189,7 +189,7 @@ end
 function define_import(caller::Module, package::Symbol, parent_module::String)
     if package == PKG_THREADS
         return :()
-    else 
+    else
         error_msg = "package $caller is missing $package in its (weak) dependencies ($package was selected as package for parallelization using $parent_module; $package functionality is provided as an extension of $parent_module and $(package).jl needs therefore to be added as an explicit (weak) dependency)."
         return :(
             try

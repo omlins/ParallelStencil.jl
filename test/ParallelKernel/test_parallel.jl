@@ -527,7 +527,7 @@ eval(:(
                 @reset_parallel_kernel()
             end;
         end;
-        @testset "4. parallel macros (numbertype ommited)" begin
+        @testset "4. parallel macros (numbertype omitted)" begin
             @require !@is_initialized()
             @init_parallel_kernel(package = $package)
             @require @is_initialized
@@ -587,7 +587,7 @@ eval(:(
         end;
     end;
 )) end;
-    
+
 end
 
 # Optional single-init-once / no-reset "xPU" second block (requires runtime-reachable Data/TData submodules).

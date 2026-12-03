@@ -137,7 +137,7 @@ end
 
 ## FUNCTIONS TO CHECK EXTENSIONS SUPPORT
 
-is_loaded(arg) = false 
+is_loaded(arg) = false
 is_installed(package::String) = (Base.find_package(package)!==nothing)
 
 
@@ -204,7 +204,7 @@ function remove_return(body::Expr; disguise_nested=true)
     remainder = copy(body)
     remainder.args = body.args[1:end-2]
     remainder = handle_nested_returns(remainder; disguise=disguise_nested)
-    if inexpr_walk(remainder, :return) @ArgumentError("invalid kernel in @parallel kernel definition: only one return statement is allowed in the kernel (exception: nested function definitions) and it must return nothing and be the last statement (required to ensure equal behaviour with different packages for parallellization).") end
+    if inexpr_walk(remainder, :return) @ArgumentError("invalid kernel in @parallel kernel definition: only one return statement is allowed in the kernel (exception: nested function definitions) and it must return nothing and be the last statement (required to ensure equal behaviour with different packages for parallelization).") end
     return remainder
 end
 
@@ -368,7 +368,7 @@ function is_kwarg(arg; in_kernelcall=false, separator=:(=), keyword_type=Symbol)
 end
 
 Base.haskey(::Array{Union{}}, ::Symbol) = return false
-    
+
 function Base.haskey(kwargs_expr::Array{Expr}, key::Symbol)
     kwargs = split_kwargs(kwargs_expr)
     return key in keys(kwargs)
@@ -601,7 +601,7 @@ function extract_tuple(t::Union{Expr,Symbol}; nested=false) # NOTE: this could r
         if (nested) return t.args
         else        return extract_tuple_arg.(t.args)
         end
-    else 
+    else
         return [extract_tuple_arg(t)]
     end
 end
