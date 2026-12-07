@@ -757,7 +757,7 @@ eval(:(
                                     end
                                     @parallel memopt=true copy_memopt!(A2, A, B);
                                     @test all(Array(A2) .== Array(A) .+ Array(B))
-                                end                        
+                                end
                                 @testset "@parallel_indices <kernel> (3D, memopt; 2 arrays, z-stencil)" begin
                                     A      = @Field(nxyz);
                                     A2     = @Field(nxyz);
@@ -1204,7 +1204,7 @@ eval(:(
                             end
                         end
                     )))
-                end                
+                end
             end;
             @testset "@within" begin
                 @test @prettystring(@within("@all", A)) == string(:(firstindex(A, 1) <= $ix  <= lastindex(A, 1) && (firstindex(A, 2) <= $iy  <= lastindex(A, 2) && firstindex(A, 3) <= $iz  <= lastindex(A, 3))))
@@ -1527,7 +1527,7 @@ eval(:(
                 @reset_parallel_stencil()
             end;
         end;
-        @testset "5. parallel macros (numbertype and ndims ommited)" begin
+        @testset "5. parallel macros (numbertype and ndims omitted)" begin
             @require !@is_initialized()
             @init_parallel_stencil(package = $package, nonconst_metadata=true)
             @require @is_initialized
@@ -1822,12 +1822,12 @@ eval(:(
                 @test_throws ArgumentError validate_body(:(A = @all(B) + 1; @all(A) = @all(B) + 1))
             end;
             @testset "automatic ranges: error if not all parallel indices are used" begin
-                @test_throws ArgumentError parallel_indices(:((ix, iy, iz)), 
+                @test_throws ArgumentError parallel_indices(:((ix, iy, iz)),
                 :(function write_xy_plane!(A)
                     A[ix, iy, 1] = 2.0 * A[ix, iy, 1]
                     return
                 end))
-                @test_throws ArgumentError parallel_indices(:((ix, iy)), 
+                @test_throws ArgumentError parallel_indices(:((ix, iy)),
                 :(function write_y_line!(A)
                     A[1, iy] = 2.0 * A[1, iy]
                     return
@@ -1854,12 +1854,12 @@ eval(:(
                 @test A2 == $FloatDefault(2) .* @ones(4, 2)
             end;
             @testset "automatic ranges (memopt): error if not all parallel indices are used" begin
-                @test_throws ArgumentError parallel_indices(:((ix, iy, iz)), :(memopt=true), 
+                @test_throws ArgumentError parallel_indices(:((ix, iy, iz)), :(memopt=true),
                 :(function write_xy_plane!(A, B)
                     A[ix, iy, 1] = 2.0 * A[ix, iy, 1] + B[ix, iy, 1]
                     return
                 end))
-                @test_throws ArgumentError parallel_indices(:((ix, iy)), :(memopt=true), 
+                @test_throws ArgumentError parallel_indices(:((ix, iy)), :(memopt=true),
                 :(function write_y_line!(A, B)
                     A[1, iy] = 2.0 * A[1, iy] + B[1, iy]
                     return
@@ -1904,7 +1904,7 @@ eval(:(
         end;
     end;
 )) end;
-    
+
 end
 
 # Optional single-init-once / no-reset "xPU" second block (requires runtime-reachable Data/TData submodules). The macro-expansion + runtime-launch halves of the Field type use verification cannot be exercised in the dominant reset-driven loop on GPU backends after the first `@reset_parallel_stencil`, so they are merged here. Each runtime launch follows the established `@parallel_indices (1D/2D/3D) → @parallel <kernel>; @test all(Array(...) .== ...)` idiom; VectorField/BVectorField use the shared single parameter (components == per-component dim) and TensorField uses separate parameters (components = N*(N+1)/2 vs per-component dim = N).

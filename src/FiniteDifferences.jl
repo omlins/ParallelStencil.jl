@@ -65,7 +65,7 @@ macro within(macroname::String, A)
     @expandargs(A)
     if     macroname == "@all"  esc(  :(firstindex($A,1) <= $ixa <= lastindex($A,1))  )
     elseif macroname == "@inn"  esc(  :(firstindex($A,1) <  $ixi <  lastindex($A,1))  )
-    else error("unkown macroname: $macroname. If you want to add your own assignement macros, overwrite the macro 'within(macroname::String, A)'; to still use the exising macro within as well call ParallelStencil.FiniteDifferences{1|2|3}D.@within(macroname, A) at the end.")
+    else error("unknown macroname: $macroname. If you want to add your own assignement macros, overwrite the macro 'within(macroname::String, A)'; to still use the exising macro within as well call ParallelStencil.FiniteDifferences{1|2|3}D.@within(macroname, A) at the end.")
     end
 end
 
@@ -191,7 +191,7 @@ macro within(macroname::String, A)
     elseif macroname == "@inn"    esc(  :(firstindex($A,1) <  $ixi <  lastindex($A,1) && firstindex($A,2) <  $iyi <  lastindex($A,2))  )
     elseif macroname == "@inn_x"  esc(  :(firstindex($A,1) <  $ixi <  lastindex($A,1) && firstindex($A,2) <= $iya <= lastindex($A,2))  )
     elseif macroname == "@inn_y"  esc(  :(firstindex($A,1) <= $ixa <= lastindex($A,1) && firstindex($A,2) <  $iyi <  lastindex($A,2))  )
-    else error("unkown macroname: $macroname. If you want to add your own assignement macros, overwrite the macro 'within(macroname::String, A)'; to still use the exising macro within as well call ParallelStencil.FiniteDifferences{1|2|3}D.@within(macroname, A) at the end.")
+    else error("unknown macroname: $macroname. If you want to add your own assignement macros, overwrite the macro 'within(macroname::String, A)'; to still use the exising macro within as well call ParallelStencil.FiniteDifferences{1|2|3}D.@within(macroname, A) at the end.")
     end
 end
 
@@ -269,7 +269,7 @@ module FiniteDifferences3D
 export @d_xa, @d_ya, @d_za, @d_xi, @d_yi, @d_zi, @d2_xi, @d2_yi, @d2_zi
 export @all, @inn, @inn_x, @inn_y, @inn_z, @inn_xy, @inn_xz, @inn_yz
 export @av, @av_xa, @av_ya, @av_za, @av_xi, @av_yi, @av_zi, @av_xya, @av_xza, @av_yza, @av_xyi, @av_xzi, @av_yzi #, @av_xya2, @av_xza2, @av_yza2
-export @harm, @harm_xa, @harm_ya, @harm_za, @harm_xi, @harm_yi, @harm_zi, @harm_xya, @harm_xza, @harm_yza, @harm_xyi, @harm_xzi, @harm_yzi 
+export @harm, @harm_xa, @harm_ya, @harm_za, @harm_xi, @harm_yi, @harm_zi, @harm_xya, @harm_xza, @harm_yza, @harm_xyi, @harm_xzi, @harm_yzi
 export @maxloc, @minloc
 export @within
 
@@ -342,9 +342,9 @@ macro    inn_z(A)  @expandargs(A);  esc(:( $A[$ixa ,$iya ,$izi ] )) end
 macro   inn_xy(A)  @expandargs(A);  esc(:( $A[$ixi ,$iyi ,$iza ] )) end
 macro   inn_xz(A)  @expandargs(A);  esc(:( $A[$ixi ,$iya ,$izi ] )) end
 macro   inn_yz(A)  @expandargs(A);  esc(:( $A[$ixa ,$iyi ,$izi ] )) end
-macro       av(A)  @expandargs(A);  esc(:(($A[$ix  ,$iy  ,$iz  ] + $A[$ix+1,$iy  ,$iz  ] + 
-                                           $A[$ix  ,$iy+1,$iz  ] + $A[$ix+1,$iy+1,$iz  ] + 
-                                           $A[$ix  ,$iy  ,$iz+1] + $A[$ix+1,$iy  ,$iz+1] + 
+macro       av(A)  @expandargs(A);  esc(:(($A[$ix  ,$iy  ,$iz  ] + $A[$ix+1,$iy  ,$iz  ] +
+                                           $A[$ix  ,$iy+1,$iz  ] + $A[$ix+1,$iy+1,$iz  ] +
+                                           $A[$ix  ,$iy  ,$iz+1] + $A[$ix+1,$iy  ,$iz+1] +
                                            $A[$ix  ,$iy+1,$iz+1] + $A[$ix+1,$iy+1,$iz+1])*0.125)) end
 macro    av_xa(A)  @expandargs(A);  esc(:(($A[$ix  ,$iya ,$iza ] + $A[$ix+1,$iya ,$iza ] )*0.5 )) end
 macro    av_ya(A)  @expandargs(A);  esc(:(($A[$ixa ,$iy  ,$iza ] + $A[$ixa ,$iy+1,$iza ] )*0.5 )) end
