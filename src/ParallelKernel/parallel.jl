@@ -243,11 +243,8 @@ function contains_index_macro(ex)
     return false
 end
 
-macro ka_kernel(kernel)
+macro ka_kernel(kernel) # NOTE: the KernelAbstractions macros are called qualified (KernelAbstractions.@index etc.), not imported into the caller: Julia ≥ 1.14 expands all macros of a toplevel expression in the world age of its start, where a macro imported during the expansion is not defined.
     caller = __module__
-    if !isdefined(caller, Symbol("@index")) || !isdefined(caller, Symbol("@groupsize")) || !isdefined(caller, Symbol("@ndrange"))
-        Core.eval(caller, :(import KernelAbstractions: @index, @groupsize, @ndrange))
-    end
     expanded_kernel = kernel
     while !contains_index_macro(expanded_kernel)
         next_kernel = macroexpand(caller, expanded_kernel; recursive=false)
@@ -704,8 +701,8 @@ function add_threadids(indices::Array, ranges::Array, block::Expr, package::Symb
     end
     if is_ka
         thread_execution = quote
-            $index_group_ntuple = @index(Group, NTuple)
-            $index_local_ntuple = @index(Local, NTuple)
+            $index_group_ntuple = KernelAbstractions.@index(Group, NTuple)
+            $index_local_ntuple = KernelAbstractions.@index(Local, NTuple)
             $thread_execution
         end
     end

@@ -298,7 +298,7 @@ eval(:(
                         return
                     end)
                     @test occursin("function step_db2!(::ParallelStencil.KernelMetadata, Pt::Field2B, A::Data.Number", s2)
-                    @test occursin("onthefly", s2)
+                    @test occursin(r"Pt\.out\[[^\]]*\] = A\[", s2) # NOTE: the on-the-fly variable of Pt is expanded (inlined) by ParallelStencil.
                 end;
                 @testset "rewrite with partial-update 2B field" begin
                     s = @prettystring(1, @parallel function step_db_part!(V::XField2B, A::Field)
