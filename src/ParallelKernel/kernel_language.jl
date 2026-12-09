@@ -635,7 +635,7 @@ macro sync_threads_cpu() esc(:(begin end)) end
 ## KERNELABSTRACTIONS TARGET IMPLEMENTATIONS
 
 macro gridDim_kernelabstractions()
-    esc(:(ParallelStencil.ParallelKernel.Dim3(cld.(@ndrange(), @groupsize()))))
+    esc(:(ParallelStencil.ParallelKernel.Dim3(cld.(KernelAbstractions.@ndrange(), KernelAbstractions.@groupsize()))))
 end
 
 macro blockIdx_kernelabstractions()
@@ -644,7 +644,7 @@ macro blockIdx_kernelabstractions()
 end
 
 macro blockDim_kernelabstractions()
-    esc(:(ParallelStencil.ParallelKernel.Dim3(@groupsize())))
+    esc(:(ParallelStencil.ParallelKernel.Dim3(KernelAbstractions.@groupsize())))
 end
 
 macro threadIdx_kernelabstractions()

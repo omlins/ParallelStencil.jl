@@ -67,7 +67,7 @@ function init_parallel_kernel(caller::Module, package::Symbol, numbertype::DataT
         :(ParallelStencil.ParallelKernel.AD.init_AD($package))
     @eval(caller, $pkg_import_cmd)
     if !supports_multi_architecture(package)
-        if !isdefined(caller, :Data) || (@eval(caller, isa(Data, Module)) &&  length(symbols(caller, :Data)) == 1)  # Only if the module Data does not exist in the caller or is empty, create it.
+        if !isdefined_latest(caller, :Data) || (@eval(caller, isa(Data, Module)) &&  length(symbols(caller, :Data)) == 1)  # Only if the module Data does not exist in the caller or is empty, create it.
             if (datadoc_call==:())
                 if parent_module == "ParallelKernel"
                     if (numbertype == NUMBERTYPE_NONE) datadoc_call = :(@doc ParallelKernel.DATA_DOC_NUMBERTYPE_NONE Data)
@@ -81,14 +81,14 @@ function init_parallel_kernel(caller::Module, package::Symbol, numbertype::DataT
             end
             @eval(caller, $data_module)
             @eval(caller, $datadoc_call)
-        elseif isdefined(caller, :Data) && isdefined(caller.Data, :Device)
+        elseif isdefined_latest(caller, :Data) && isdefined_latest(getglobal_latest(caller, :Data), :Device)
             if !isinteractive() @warn "Module Data from previous module initialization found in caller module ($caller); module Data not created. Note: this warning is only shown in non-interactive mode." end
         else
             @warn "Module Data cannot be created in caller module ($caller) as there is already a user defined symbol (module/variable...) with this name. ParallelStencil is still usable but without the features of the Data module."
         end
-        if !isdefined(caller, :TData) || (@eval(caller, isa(TData, Module)) &&  length(symbols(caller, :TData)) == 1)  # Only if the module TData does not exist in the caller or is empty, create it.
+        if !isdefined_latest(caller, :TData) || (@eval(caller, isa(TData, Module)) &&  length(symbols(caller, :TData)) == 1)  # Only if the module TData does not exist in the caller or is empty, create it.
             @eval(caller, $tdata_module)
-        elseif isdefined(caller, :TData) && isdefined(caller.TData, :Device)
+        elseif isdefined_latest(caller, :TData) && isdefined_latest(getglobal_latest(caller, :TData), :Device)
             if !isinteractive() @warn "Module TData from previous module initialization found in caller module ($caller); module TData not created. Note: this warning is only shown in non-interactive mode." end
         else
             @warn "Module TData cannot be created in caller module ($caller) as there is already a user defined symbol (module/variable...) with this name. ParallelStencil is still usable but without the features of the TData module."

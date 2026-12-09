@@ -718,7 +718,11 @@ iscpu(package) = return (package in (PKG_THREADS, PKG_POLYESTER))
 isgpu(package) = return (package in (PKG_CUDA, PKG_AMDGPU, PKG_METAL))
 isxpu(package) = return (package == PKG_KERNELABSTRACTIONS)
 
-hasmeta_PK(caller::Module) = isdefined(caller, MOD_METADATA_PK)
+hasmeta_PK(caller::Module) = isdefined_latest(caller, MOD_METADATA_PK)
+
+# NOTE: Julia ≥ 1.14 expands all macros of a toplevel expression in the world age of its start: what a macro defines in the caller with `@eval` (e.g. the module Data in @init_parallel_kernel) is visible to the macros expanded after it in the same toplevel expression only in the latest world age.
+isdefined_latest(x, sym::Symbol)           = Base.invokelatest(isdefined, x, sym)
+getglobal_latest(mod::Module, sym::Symbol) = Base.invokelatest(getglobal, mod, sym)
 
 
 ## TEMPORARY FUNCTION DEFINITIONS TO BE MERGED IN MACROTOOLS (https://github.com/FluxML/MacroTools.jl/pull/173)

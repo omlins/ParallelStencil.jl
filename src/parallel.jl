@@ -530,7 +530,7 @@ function parallel_kernel(metadata_module::Module, metadata_function::Expr, calle
     has_onthefly = !isempty(onthefly_vars)
     body = apply_masks(body, indices)
     body = macroexpand(caller, body)
-    body = handle_padding(caller, body, padding, indices; handle_view_accesses=false, delay_dir_handling=has_onthefly && padding) # NOTE: delay_dir_handling is mandatory in case of on-the-fly with padding, because the macros (missing dir_handling) created will only be available in the next world age.
+    body = handle_padding(caller, body, padding, indices; handle_view_accesses=false, delay_dir_handling=has_onthefly && padding) # NOTE: delay_dir_handling is mandatory in case of on-the-fly with padding, because the on-the-fly macro calls (missing dir_handling) are only expanded at the end (expand_onthefly).
     if has_onthefly
         onthefly_syms  = gensym_world.(onthefly_vars, (@__MODULE__,))
         onthefly_exprs = macroexpand.((caller,), onthefly_exprs)
@@ -538,7 +538,7 @@ function parallel_kernel(metadata_module::Module, metadata_function::Expr, calle
         onthefly_exprs = insert_onthefly!.(onthefly_exprs, (onthefly_vars,), (onthefly_syms,), (indices,), (indices_dir,))
         onthefly_exprs = handle_padding.((caller,), onthefly_exprs, (padding,), (indices,); handle_indexing=false)
         body           = insert_onthefly!(body, onthefly_vars, onthefly_syms, indices, indices_dir)
-        create_onthefly_macro.((caller,), onthefly_syms, onthefly_exprs, onthefly_vars, (indices,), (indices_dir,))
+        onthefly_macros = Dict(Symbol("@$m") => (A, expr, indices, indices_dir) for (A, m, expr) in zip(onthefly_vars, onthefly_syms, onthefly_exprs))
     end
     body = handle_padding(caller, body, padding, indices; handle_indexing=false)
     kernel = insert_device_types(caller, kernel) # NOTE: also for CPU, to keep one code path.
@@ -549,6 +549,7 @@ function parallel_kernel(metadata_module::Module, metadata_function::Expr, calle
         if (inbounds) body = add_inbounds(body) end
     end
     body = add_return(body, package)
+    if (has_onthefly) body = expand_onthefly(body, onthefly_macros) end
     set_body!(kernel, body)
     if memopt
         expanded_kernel = macroexpand(caller, kernel)
@@ -849,7 +850,7 @@ function create_metadata_storage(source::LineNumberNode, caller::Module, kernel:
 end
 
 function create_module(hostmodule::Module, modulename::Symbol; do_baremodule=true)
-    if !isdefined(hostmodule, modulename)
+    if !isdefined_latest(hostmodule, modulename)
         moduleexpr = (do_baremodule) ? :(baremodule $modulename end) : :(module $modulename end)
         @eval(hostmodule, $moduleexpr)
     end
@@ -898,14 +899,14 @@ function store_metadata(metadata_module::Module, caller::Module, nb_parallel_ind
     # Store double_buffering_opt and double_buffer_args (the 2B argument positions) so the launch wrapper knows whether the kernel was double-buffering-transformed and which arguments to swap after launch. Both honor nonconst_metadata (first definition is const); double_buffer_args is only stored when non-empty.
     db_storeexprs = Expr(:block)
     if !isnothing(double_buffering_opt)
-        if nonconst_metadata || isdefined(metadata_module, :double_buffering_opt)
+        if nonconst_metadata || isdefined_latest(metadata_module, :double_buffering_opt)
             push!(db_storeexprs.args, :(double_buffering_opt = $double_buffering_opt))
         else
             push!(db_storeexprs.args, :(const double_buffering_opt = $double_buffering_opt))
         end
     end
     if !isnothing(double_buffer_args) && !isempty(double_buffer_args)
-        if nonconst_metadata || isdefined(metadata_module, :double_buffer_args)
+        if nonconst_metadata || isdefined_latest(metadata_module, :double_buffer_args)
             push!(db_storeexprs.args, :(double_buffer_args = $double_buffer_args))
         else
             push!(db_storeexprs.args, :(const double_buffer_args = $double_buffer_args))
@@ -971,27 +972,20 @@ function determine_local_index_dir(local_index, dim)
     return id_l
 end
 
-function create_onthefly_macro(caller, m, expr, var, indices, indices_dir)
-    ndims                 = length(indices)
-    ix, iy, iz            = gensym_world.(("ix","iy","iz"), (@__MODULE__,))
-    ixd, iyd, izd         = gensym_world.(("ixd","iyd","izd"), (@__MODULE__,))
-    local_indices         = (ndims==3) ? (ix, iy, iz) : (ndims==2) ? (ix, iy) : (ix,)
-    local_indices_dir     = (ndims==3) ? (ixd, iyd, izd) : (ndims==2) ? (ixd, iyd) : (ixd,)
-    for (index, local_index) in zip(indices, local_indices)
-        expr = substitute(expr, index, Expr(:$, local_index))
+# Expand the on-the-fly macro calls `@m(<indices>)` inserted by insert_onthefly! (onthefly_macros: macro name => (var, expr, indices, indices_dir)). NOTE: they are expanded here and not defined as macros in the caller: Julia ≥ 1.14 expands all macros of a toplevel expression in the world age of its start, where a macro defined during the expansion is not defined.
+function expand_onthefly(expr, onthefly_macros::Dict)
+    return postwalk(expr) do ex
+        if isa(ex, Expr) && ex.head == :macrocall && haskey(onthefly_macros, ex.args[1])
+            var, onthefly_expr, indices, indices_dir = onthefly_macros[ex.args[1]]
+            ndims = length(indices)
+            args  = ex.args[3:end] # NOTE: ex.args[2] is the source location.
+            if (length(args) != ndims) @ArgumentError("unsupported kernel statements in @parallel kernel definition: wrong number of indices in $var (expected $ndims indices).") end
+            local_indices = NamedTuple{(indices..., indices_dir...)}((args..., (determine_local_index_dir(args[i], i) for i=1:ndims)...))
+            return expand_onthefly(substitute(onthefly_expr, local_indices), onthefly_macros) # NOTE: the expression of an on-the-fly variable can contain the macro calls of other on-the-fly variables.
+        else
+            return ex
+        end
     end
-    for (index, local_index) in zip(indices_dir, local_indices_dir)
-        expr = substitute(expr, index, Expr(:$, local_index))
-    end
-    local_assign = quote
-        $((:($(local_indices_dir[i]) = ParallelStencil.determine_local_index_dir($(local_indices[i]), $i)) for i=1:ndims)...)
-    end
-    expr_quoted = :($(Expr(:quote, expr)))
-    m_function = :($m($(local_indices...)) = ($local_assign; $expr_quoted))
-    m_macro = :(macro $m(args...) if (length(args)!=$ndims) ParallelStencil.@ArgumentError("unsupported kernel statements in @parallel kernel definition: wrong number of indices in $var (expected $ndims indices).") end; esc($m(args...)) end)
-    @eval(caller, $m_function)
-    @eval(caller, $m_macro)
-    return
 end
 
 
