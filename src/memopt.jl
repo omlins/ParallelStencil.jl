@@ -271,7 +271,8 @@ $((
         #TODO: replace wrap_if where possible with in-line if - compare performance when doing it
         body = quote
                     $loopoffset    = (@blockIdx().z-1)*$loopsize + $range_z_start-1 #TODO: MOVE UP - see no perf change! interchange other lines!
-$((quote
+$((if reindexing
+        ( (quote
                     $tx            = @threadIdx().x + $hx1
                     $ty            = @threadIdx().y + $hy1
                     $nx_l          = @blockDim().x + UInt32($(hx1+hx2))                 # NOTE: cast to UInt32 is necessary to avoid promotion, which can lead to a tuple with different integers, resulting in an error.
@@ -288,8 +289,19 @@ $((quote
                     $iy_h2         = $iy - @threadIdx().y + $ty_h2 - $hy1    # ...
     end
     for vars in values(shmem_index_groups) for A in (vars[1],) if use_shmemindices[A] for s in (shmem_vars[A],) for (shmem_offset,  hx1, hx2, hy1, hy2,  tx, ty, nx_l, ny_l, t_h, t_h2, tx_h, tx_h2, ty_h, ty_h2, ix_h, ix_h2, iy_h, iy_h2, A_head) = ((shmem_exprs[A][:offset],  hx1s[A], hx2s[A], hy1s[A], hy2s[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:t_h], s[:t_h2], s[:tx_h], s[:tx_h2], s[:ty_h], s[:ty_h2], s[:ix_h], s[:ix_h2], s[:iy_h], s[:iy_h2], s[:A_head]),)
-  )...
-)
+          )...,
+        )
+    else
+        ( (quote
+                    $tx            = @threadIdx().x + $hx1
+                    $ty            = @threadIdx().y + $hy1
+                    $nx_l          = @blockDim().x + UInt32($(hx1+hx2))                 # NOTE: cast to UInt32 is necessary to avoid promotion, which can lead to a tuple with different integers, resulting in an error.
+                    $ny_l          = @blockDim().y + UInt32($(hy1+hy2))                 # ...
+    end
+    for vars in values(shmem_index_groups) for A in (vars[1],) if use_shmemindices[A] for s in (shmem_vars[A],) for (hx1, hx2, hy1, hy2, tx, ty, nx_l, ny_l) = ((hx1s[A], hx2s[A], hy1s[A], hy2s[A], s[:tx], s[:ty], s[:nx_l], s[:ny_l]),)
+          )...,
+        )
+    end)...)
 $((:(               $A_head        = @sharedMem(eltype($A), (Int64($nx_l), Int64($ny_l)), $shmem_offset) # e.g. A_izp3 = @sharedMem(eltype(A), (nx_l, ny_l), +(nx_l_A * ny_l_A)*eltype(A))
     )
     for (A, s) in shmem_vars for (shmem_offset,  nx_l, ny_l, A_head) = ((shmem_exprs[A][:offset],  s[:nx_l], s[:ny_l], s[:A_head]),)
@@ -378,49 +390,6 @@ $(use_any_shmem ?
 $((if reindexing
         ( (wrap_if(:($i > $(loopentry-1)),
                 quote
-                                if ($ix>0 && $ix<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                                        $A_head[$tx,$ty] = $A[$ix,$iy,$iz+$oz_max] 
-                                end
-                end
-                ;unless=(loopentry<=mainloopstart)
-            )
-            for (A, s) in shmem_vars for (loopentry, oz_max,  tx, ty, nx_l, ny_l, A_head) = ((loopentrys[A], oz_maxs[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:A_head]),)
-          )...,
-          (wrap_if(:($i > $(loopentry-1)),
-                quote
-                                if (@threadIdx().x <= $hx1 && $ix-$hx1>0 && $ix-$hx1<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                                        $A_head[$tx-$hx1,$ty] = $A[$ix-$hx1,$iy,$iz+$oz_max] 
-                                end
-                                if (@threadIdx().x > @blockDim().x-$hx2 && $ix+$hx2>0 && $ix+$hx2<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                                        $A_head[$tx+$hx2,$ty] = $A[$ix+$hx2,$iy,$iz+$oz_max] 
-                                end
-                                if (@threadIdx().y <= $hy1 && $ix>0 && $ix<=size($A,1) && $iy-$hy1>0 && $iy-$hy1<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                                        $A_head[$tx,$ty-$hy1] = $A[$ix,$iy-$hy1,$iz+$oz_max] 
-                                end
-                                if (@threadIdx().y > @blockDim().y-$hy2 && $ix>0 && $ix<=size($A,1) && $iy+$hy2>0 && $iy+$hy2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                                        $A_head[$tx,$ty+$hy2] = $A[$ix,$iy+$hy2,$iz+$oz_max] 
-                                end
-                                if (@threadIdx().x <= $hx1 && @threadIdx().y <= $hy1 && $ix-$hx1>0 && $ix-$hx1<=size($A,1) && $iy-$hy1>0 && $iy-$hy1<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                                        $A_head[$tx-$hx1,$ty-$hy1] = $A[$ix-$hx1,$iy-$hy1,$iz+$oz_max] 
-                                end
-                                if (@threadIdx().x <= $hx1 && @threadIdx().y > @blockDim().y-$hy2 && $ix-$hx1>0 && $ix-$hx1<=size($A,1) && $iy+$hy2>0 && $iy+$hy2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                                        $A_head[$tx-$hx1,$ty+$hy2] = $A[$ix-$hx1,$iy+$hy2,$iz+$oz_max] 
-                                end
-                                if (@threadIdx().x > @blockDim().x-$hx2 && @threadIdx().y <= $hy1 && $ix+$hx2>0 && $ix+$hx2<=size($A,1) && $iy-$hy1>0 && $iy-$hy1<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                                        $A_head[$tx+$hx2,$ty-$hy1] = $A[$ix+$hx2,$iy-$hy1,$iz+$oz_max] 
-                                end
-                                if (@threadIdx().x > @blockDim().x-$hx2 && @threadIdx().y > @blockDim().y-$hy2 && $ix+$hx2>0 && $ix+$hx2<=size($A,1) && $iy+$hy2>0 && $iy+$hy2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
-                                        $A_head[$tx+$hx2,$ty+$hy2] = $A[$ix+$hx2,$iy+$hy2,$iz+$oz_max] 
-                                end
-                end
-                ;unless=(loopentry<=mainloopstart)
-            )
-            for (A, s) in shmem_vars if use_shmemhalos[A] for (loopentry, oz_max, hx1, hx2, hy1, hy2, tx, ty, A_head) = ((loopentrys[A], oz_maxs[A],  hx1s[A], hx2s[A], hy1s[A], hy2s[A], s[:tx], s[:ty], s[:A_head]),)
-          )...,
-        )
-    else
-        ( (wrap_if(:($i > $(loopentry-1)),
-                quote
                                 if (2*$t_h <= $n_l && $ix_h>0 && $ix_h<=size($A,1) && $iy_h>0 && $iy_h<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
                                         $A_head[$tx_h,$ty_h] = $A[$ix_h,$iy_h,$iz+$oz_max] 
                                 end
@@ -441,6 +410,49 @@ $((if reindexing
                 ;unless=(loopentry<=mainloopstart)
             )
             for (A, s) in shmem_vars if !use_shmemhalos[A] for (loopentry, oz_max,  tx, ty, nx_l, ny_l, A_head) = ((loopentrys[A], oz_maxs[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:A_head]),)
+          )...,
+        )
+    else
+        ( (wrap_if(:($i > $(loopentry-1)),
+                quote
+                                if (0<$tx<=$nx_l && 0<$ty<=$ny_l && $ix>0 && $ix<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx,$ty] = $A[$ix,$iy,$iz+$oz_max] 
+                                end
+                end
+                ;unless=(loopentry<=mainloopstart)
+            )
+            for (A, s) in shmem_vars for (loopentry, oz_max,  tx, ty, nx_l, ny_l, A_head) = ((loopentrys[A], oz_maxs[A],  s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:A_head]),)
+          )...,
+          (wrap_if(:($i > $(loopentry-1)),
+                quote
+                                if (@threadIdx().x <= $hx1 && 0<$ty<=$ny_l && $ix-$hx1>0 && $ix-$hx1<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx-$hx1,$ty] = $A[$ix-$hx1,$iy,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x > @blockDim().x-$hx2 && 0<$ty<=$ny_l && $ix+$hx2>0 && $ix+$hx2<=size($A,1) && $iy>0 && $iy<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx+$hx2,$ty] = $A[$ix+$hx2,$iy,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().y <= $hy1 && 0<$tx<=$nx_l && $ix>0 && $ix<=size($A,1) && $iy-$hy1>0 && $iy-$hy1<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx,$ty-$hy1] = $A[$ix,$iy-$hy1,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().y > @blockDim().y-$hy2 && 0<$tx<=$nx_l && $ix>0 && $ix<=size($A,1) && $iy+$hy2>0 && $iy+$hy2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx,$ty+$hy2] = $A[$ix,$iy+$hy2,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x <= $hx1 && @threadIdx().y <= $hy1 && $ix-$hx1>0 && $ix-$hx1<=size($A,1) && $iy-$hy1>0 && $iy-$hy1<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx-$hx1,$ty-$hy1] = $A[$ix-$hx1,$iy-$hy1,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x <= $hx1 && @threadIdx().y > @blockDim().y-$hy2 && $ix-$hx1>0 && $ix-$hx1<=size($A,1) && $iy+$hy2>0 && $iy+$hy2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx-$hx1,$ty+$hy2] = $A[$ix-$hx1,$iy+$hy2,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x > @blockDim().x-$hx2 && @threadIdx().y <= $hy1 && $ix+$hx2>0 && $ix+$hx2<=size($A,1) && $iy-$hy1>0 && $iy-$hy1<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx+$hx2,$ty-$hy1] = $A[$ix+$hx2,$iy-$hy1,$iz+$oz_max] 
+                                end
+                                if (@threadIdx().x > @blockDim().x-$hx2 && @threadIdx().y > @blockDim().y-$hy2 && $ix+$hx2>0 && $ix+$hx2<=size($A,1) && $iy+$hy2>0 && $iy+$hy2<=size($A,2) && 0<$iz+$oz_max<=size($A,3)) 
+                                        $A_head[$tx+$hx2,$ty+$hy2] = $A[$ix+$hx2,$iy+$hy2,$iz+$oz_max] 
+                                end
+                end
+                ;unless=(loopentry<=mainloopstart)
+            )
+            for (A, s) in shmem_vars if use_shmemhalos[A] for (loopentry, oz_max, hx1, hx2, hy1, hy2, tx, ty, nx_l, ny_l, A_head) = ((loopentrys[A], oz_maxs[A],  hx1s[A], hx2s[A], hy1s[A], hy2s[A], s[:tx], s[:ty], s[:nx_l], s[:ny_l], s[:A_head]),)
           )...,
         )
     end)...)
