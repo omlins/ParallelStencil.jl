@@ -1671,7 +1671,7 @@ eval(:(
                     metadata_symbols = sort(setdiff(names(metadata; all=true), names(metadata)))
                     @test metadata isa Module
                     @test length(names(metadata)) == 1
-                    @test metadata_symbols == [:explicit_optranges_drop_by_count_syms, :explicit_optranges_drop_front_syms, :explicit_optranges_length_syms, :is_parallel_kernel, :loopdim, :loopsize, :loopsizes, :memopt, :nb_parallel_indices, :nonconst_metadata, :offset_maxs, :offset_mins, :offsets, :optranges, :optranges_drop_by_access_count, :optranges_drop_front, :optranges_length, :optranges_z, :optvars, :shmem_dim1, :shmem_dim2, :shmem_optvars, :shmem_spans, :stencilranges, :use_any_shmem, :use_shmemhalos, :useprivate]
+                    @test metadata_symbols == [:explicit_optranges_drop_by_count_syms, :explicit_optranges_drop_front_syms, :explicit_optranges_length_syms, :is_parallel_kernel, :loopdim, :loopsize, :loopsizes, :memopt, :nb_parallel_indices, :nonconst_metadata, :offset_maxs, :offset_mins, :offsets, :optranges, :optranges_drop_by_access_count, :optranges_drop_front, :optranges_length, :optranges_z, :optvars, :reindexing, :shmem_dim1, :shmem_dim2, :shmem_optvars, :shmem_spans, :stencilranges, :use_any_shmem, :use_shmemhalos, :useprivate]
                     @test metadata.is_parallel_kernel == false
                     @test metadata.loopdim == 3
                     @test metadata.loopsize == 3
